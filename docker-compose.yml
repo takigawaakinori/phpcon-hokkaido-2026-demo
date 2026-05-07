@@ -1,0 +1,25 @@
+services:
+  web:
+    image: php:8.3-cli-alpine
+    ports:
+      - "8081:80"
+    volumes:
+      - ./public:/var/www/html:ro
+      - ./src:/app:ro
+      - ./logs:/var/log/app
+    working_dir: /app
+    command: ["php", "server.php"]
+    environment:
+      LISTEN_HOST: 0.0.0.0
+      LISTEN_PORT: "80"
+      DOCUMENT_ROOT: /var/www/html
+      FCGI_HOST: php
+      FCGI_PORT: "9000"
+      LOG_PATH: /var/log/app/server.log
+    depends_on:
+      - php
+
+  php:
+    image: php:8.3-fpm-alpine
+    volumes:
+      - ./public:/var/www/html:ro
