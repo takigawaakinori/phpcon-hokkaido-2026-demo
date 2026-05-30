@@ -32,8 +32,7 @@ final class FastCgiClient
         private readonly int $port,
         private readonly Logger $logger,
         private readonly float $timeoutSec = 5.0,
-    ) {
-    }
+    ) {}
 
     private const TYPE_NAMES = [
         self::TYPE_BEGIN_REQUEST => 'BEGIN_REQUEST',
@@ -89,52 +88,77 @@ final class FastCgiClient
             $this->writeStream($socket, self::TYPE_STDIN, $requestId, $stdin);
 
             // 4) レスポンスを END_REQUEST まで読み続ける
-            $stdout = '';
-            $stderr = '';
-            while (true) {
-                $header = $this->readExact($socket, 8);
-                if ($header === '') {
-                    break;
-                }
-                /** @var array{version:int,type:int,requestId:int,contentLength:int,paddingLength:int} $h */
-                $h = unpack(
-                    'Cversion/Ctype/nrequestId/ncontentLength/CpaddingLength/Creserved',
-                    $header,
-                );
-                $content = $h['contentLength'] > 0
-                    ? $this->readExact($socket, $h['contentLength'])
-                    : '';
-                if ($h['paddingLength'] > 0) {
-                    $this->readExact($socket, $h['paddingLength']);
-                }
+            $response = $this->readResponse($socket);
 
-                $this->logger->log('FCGI', 'recv', [
-                    'type'      => self::TYPE_NAMES[$h['type']] ?? $h['type'],
-                    'requestId' => $h['requestId'],
-                    'contentLength' => $h['contentLength'],
-                    'paddingLength' => $h['paddingLength'],
-                ]);
-
-                switch ($h['type']) {
-                    case self::TYPE_STDOUT:
-                        $stdout .= $content;
-                        break;
-                    case self::TYPE_STDERR:
-                        $stderr .= $content;
-                        break;
-                    case self::TYPE_END_REQUEST:
-                        $this->logger->log('FCGI', 'request complete', [
-                            'stdout_bytes' => strlen($stdout),
-                            'stderr_bytes' => strlen($stderr),
-                        ]);
-                        return ['stdout' => $stdout, 'stderr' => $stderr];
-                }
-            }
-
-            return ['stdout' => $stdout, 'stderr' => $stderr];
+            return $response;
         } finally {
             fclose($socket);
         }
+    }
+
+    /**
+     * STDOUT / STDERR を END_REQUEST (または切断) まで読み集める。
+     *
+     * @return array{stdout: string, stderr: string}
+     */
+    private function readResponse($socket): array
+    {
+        $stdout = '';
+        $stderr = '';
+        while (true) {
+            $header = $this->readExact($socket, 8);
+            if ($header === '') {
+                break;
+            }
+            $record  = $this->readRecordContent($socket, $header);
+
+            switch ($record['type']) {
+                case self::TYPE_STDOUT:
+                    $stdout .= $record['content'];
+                    break;
+                case self::TYPE_STDERR:
+                    $stderr .= $record['content'];
+                    break;
+                case self::TYPE_END_REQUEST:
+                    $this->logger->log('FCGI', 'request complete', [
+                        'stdout_bytes' => strlen($stdout),
+                        'stderr_bytes' => strlen($stderr),
+                    ]);
+                    return ['stdout' => $stdout, 'stderr' => $stderr];
+            }
+        }
+
+        return ['stdout' => $stdout, 'stderr' => $stderr];
+    }
+
+    /**
+     * 8 バイトヘッダを解釈し、続く content (とパディング) をソケットから読み取る。
+     * パディングは読み捨てる。
+     *
+     * @return array{type: int, content: string}
+     */
+    private function readRecordContent($socket, string $header): array
+    {
+        /** @var array{version:int,type:int,requestId:int,contentLength:int,paddingLength:int} $h */
+        $h = unpack(
+            'Cversion/Ctype/nrequestId/ncontentLength/CpaddingLength/Creserved',
+            $header,
+        );
+        $content = $h['contentLength'] > 0
+            ? $this->readExact($socket, $h['contentLength'])
+            : '';
+        if ($h['paddingLength'] > 0) {
+            $this->readExact($socket, $h['paddingLength']);
+        }
+
+        $this->logger->log('FCGI', 'recv', [
+            'type'      => self::TYPE_NAMES[$h['type']] ?? $h['type'],
+            'requestId' => $h['requestId'],
+            'contentLength' => $h['contentLength'],
+            'paddingLength' => $h['paddingLength'],
+        ]);
+
+        return ['type' => $h['type'], 'content' => $content];
     }
 
     /**
