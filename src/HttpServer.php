@@ -13,6 +13,13 @@ use Throwable;
  */
 final class HttpServer
 {
+    /**
+     * preconnect (TCP は張られたがデータを送ってこない投機的接続) を弾くための
+     * 最初の1バイトを待つ猶予秒数。この時間内に何も来なければ即クローズする。
+     * 0 にすると本物のリクエストも誤って弾くため、ごく短い値にとどめる。
+     */
+    private const PRECONNECT_WAIT_SEC = 1;
+
     public function __construct(
         private readonly string $host,
         private readonly int $port,
@@ -43,7 +50,21 @@ final class HttpServer
                 continue;
             }
             $this->logger->log('HTTP', 'accept', ['peer' => (string)$peer]);
-            // 空接続で accept ループを止めないよう短い読取りタイムアウトを設定
+
+            // preconnect 対策: 短い猶予内に1バイトも届かなければ投機的接続とみなして即クローズ。
+            // これをしないと逐次処理のサーバが空接続1本に readTimeout 秒ぶんブロックされる。
+            $read = [$client];
+            $write = $except = [];
+            if (@stream_select($read, $write, $except, self::PRECONNECT_WAIT_SEC) === 0) {
+                $this->logger->log('HTTP', 'preconnect rejected', [
+                    'peer' => (string)$peer,
+                    'waited' => self::PRECONNECT_WAIT_SEC,
+                ]);
+                fclose($client);
+                continue;
+            }
+
+            // ボディ読取りなど以降の read 用にタイムアウトを設定
             stream_set_timeout($client, $this->readTimeoutSec);
             try {
                 $this->handle($client, (string)$peer);
