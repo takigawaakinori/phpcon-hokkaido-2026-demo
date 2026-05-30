@@ -1,2 +1,28 @@
 {
+    "name": "app/fastcgi-server",
+    "description": "学習用 FastCGI サーバ（フロントエンド・PHPカンファレンス北海道2026 登壇デモ）",
+    "type": "project",
+    "require": {
+        "php": ">=8.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.2",
+        "phpunit/phpunit": "^11.0"
+    }
 }
