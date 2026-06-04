@@ -1,6 +1,17 @@
 services:
-  web:
-    image: php:8.3-cli-alpine
+
+  php-fpm:
+    # tcpdump 同梱の自前イメージ（docker/php-fpm/Dockerfile）。ライブキャプチャ用。
+    build:
+      context: .
+      dockerfile: docker/php-fpm/Dockerfile
+    # 9000 は host に expose しない。FastCGI 通信は Docker ネットワーク内
+    # （nginx / php-cli / ワンショット php-cli → php-fpm:9000）で完結する。
+    volumes:
+      - ./public:/var/www/html:ro
+
+  php-cli:
+    image: php:8.5-cli-alpine
     ports:
       - "8081:80"
     volumes:
@@ -13,18 +24,11 @@ services:
       LISTEN_HOST: 0.0.0.0
       LISTEN_PORT: "80"
       DOCUMENT_ROOT: /var/www/html
-      FCGI_HOST: php
+      FCGI_HOST: php-fpm
       FCGI_PORT: "9000"
       LOG_PATH: /var/log/app/server.log
     depends_on:
-      - php
-
-  php:
-    image: php:8.3-fpm-alpine
-    ports:
-      - "127.0.0.1:9000:9000"
-    volumes:
-      - ./public:/var/www/html:ro
+      - php-fpm
 
   nginx:
     image: nginx:1.27-alpine
@@ -34,4 +38,4 @@ services:
       - ./public:/var/www/html:ro
       - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - php
+      - php-fpm

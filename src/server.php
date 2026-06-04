@@ -13,7 +13,7 @@ use App\Logger;
 $listenHost   = getenv('LISTEN_HOST')   ?: '0.0.0.0';
 $listenPort   = (int)(getenv('LISTEN_PORT') ?: 80);
 $documentRoot = getenv('DOCUMENT_ROOT') ?: '/var/www/html';
-$fcgiHost     = getenv('FCGI_HOST')     ?: 'php';
+$fcgiHost     = getenv('FCGI_HOST')     ?: 'php-fpm';
 $fcgiPort     = (int)(getenv('FCGI_PORT') ?: 9000);
 $logPath      = getenv('LOG_PATH')      ?: '/var/log/app/server.log';
 $readTimeout  = (int)(getenv('READ_TIMEOUT_SEC') ?: 5);

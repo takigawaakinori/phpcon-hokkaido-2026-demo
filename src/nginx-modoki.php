@@ -20,7 +20,7 @@ declare(strict_types=1);
  *   LOG_PATH        ログ出力先             (default ../logs/nginx-modoki.log)
  *
  * 注: SCRIPT_FILENAME は「php-fpm 側のファイルシステム」から見たパス。
- *     docker の php サービス越しなら /var/www/html/index.php、
+ *     docker の php-fpm サービス越しなら /var/www/html/index.php、
  *     ローカル php-fpm 直叩きなら実ファイル (例: このリポジトリの public/index.php)
  *     を指定する。
  */
